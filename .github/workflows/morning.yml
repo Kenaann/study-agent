@@ -1,0 +1,43 @@
+# Daily phone notifications from Notion (ntfy). Runs in the cloud, so it works
+# even when the laptop is closed.
+#   23:00 Istanbul: schedules tomorrow's wake-up message and one notification for
+#                   every To-Do item that starts with a time ("14:00 ...")
+#   21:00 Istanbul: sends the To-Do items that are still not ticked today
+# GitHub may start scheduled runs a few minutes late.
+name: Daily notifications
+
+on:
+  schedule:
+    - cron: "0 20 * * *"   # 20:00 UTC = 23:00 in Istanbul (UTC+3)
+    - cron: "0 18 * * *"   # 18:00 UTC = 21:00 in Istanbul
+  workflow_dispatch:         # "Run workflow" button for manual tests
+    inputs:
+      mode:
+        description: "tomorrow, now (morning message now) or evening"
+        default: tomorrow
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    env:
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_DEADLINES_DB: ${{ secrets.NOTION_DEADLINES_DB }}
+      NOTION_TODO_PAGE: ${{ secrets.NOTION_TODO_PAGE }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      NOTION_DUE_PROPERTY: Due
+      DEFAULT_WAKE_TIME: "08:00"
+      TIMEZONE: Europe/Istanbul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Evening check (21:00)
+        if: github.event.schedule == '0 18 * * *' || inputs.mode == 'evening'
+        run: python morning.py --evening
+      - name: Morning message now (manual test)
+        if: inputs.mode == 'now'
+        run: python morning.py --now
+      - name: Schedule tomorrow
+        if: github.event.schedule == '0 20 * * *' || inputs.mode == 'tomorrow'
+        run: python morning.py
